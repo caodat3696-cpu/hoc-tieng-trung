@@ -109,8 +109,8 @@
       </div></header>
       <main class="wrap">${body}</main>
       <nav class="bottom">
-        ${[["#/", "🗺️", "Lộ trình"], ["#/on-tap", "🔁", "Ôn tập"], ["#/so-do", "🧠", "Sơ đồ"], ["#/tu-dien", "📖", "Từ điển"], ["#/phuong-phap", "💡", "Phương pháp"]]
-          .map(([h, i, t]) => `<a href="${h}" class="${(location.hash || "#/") === h ? "on" : ""}"><span>${i}</span>${t}</a>`).join("")}
+        ${[["#/", "🗺️", "Lộ trình"], ["#/on-tap", "🔁", "Ôn tập"], ["#/gia-su", "🐼", "Gia sư AI"], ["#/so-do", "🧠", "Sơ đồ"], ["#/tu-dien", "📖", "Từ điển"], ["#/phuong-phap", "💡", "Cách học"]]
+          .map(([h, i, t]) => `<a href="${h}" class="${(location.hash || "#/") === h || (h.length > 2 && (location.hash || "").startsWith(h + "/")) ? "on" : ""}"><span>${i}</span>${t}</a>`).join("")}
       </nav>`;
     window.scrollTo(0, 0);
   }
@@ -208,11 +208,85 @@
     shell("Ngữ âm & Chữ Hán", body, { back: "#/" });
   }
 
+  /* ---------- Nhận giọng nói & chấm phát âm ---------- */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recog = null;
+  function listen(lang) {
+    return new Promise((resolve, reject) => {
+      if (!SR) return reject("unsupported");
+      if (recog) try { recog.abort(); } catch (e) {}
+      const r = recog = new SR();
+      r.lang = lang || "zh-CN"; r.interimResults = false; r.maxAlternatives = 5; r.continuous = false;
+      let done = false;
+      r.onresult = e => { done = true; resolve([...e.results[0]].map(a => a.transcript)); };
+      r.onerror = e => { done = true; reject(e.error || "error"); };
+      r.onend = () => { if (!done) reject("no-speech"); };
+      try { if ("speechSynthesis" in window) speechSynthesis.cancel(); r.start(); } catch (e) { reject("busy"); }
+      setTimeout(() => { if (!done) try { r.stop(); } catch (e) {} }, 9000);
+    });
+  }
+  const SR_ERR = {
+    unsupported: "Trình duyệt này chưa hỗ trợ nhận giọng nói. Trên iPhone hãy mở bằng Safari (bật Siri & Đọc chính tả trong Cài đặt); trên Android dùng Chrome.",
+    "not-allowed": "Bạn chưa cho phép dùng micro. Vào Cài đặt của trình duyệt để cho phép micro với trang này.",
+    "service-not-allowed": "Máy chưa cho phép nhận giọng nói. Trên iPhone: Cài đặt → Siri → bật Siri, và Cài đặt chung → Bàn phím → bật Đọc chính tả.",
+    "no-speech": "Không nghe thấy gì 🙉 Bấm 🎤 rồi nói to, rõ ràng nhé.",
+    network: "Nhận giọng nói cần có mạng.", "audio-capture": "Không tìm thấy micro."
+  };
+  const srErr = e => SR_ERR[e] || ("Lỗi micro: " + e);
+
+  // Bảng chữ → âm (bỏ dấu thanh) lấy từ chính dữ liệu khóa học, để nhận ra chữ đồng âm
+  const stripTone = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ü/g, "v").toLowerCase();
+  const CHAR_PY = (() => {
+    const m = {};
+    const add = (h, p) => { const c = [...h.replace(/[^一-鿿]/g, "")], s = p.split(/\s+/).filter(Boolean); if (c.length === s.length) c.forEach((ch, i) => (m[ch] = m[ch] || new Set()).add(stripTone(s[i]))); };
+    ALLWORDS.forEach(w => add(w.h, w.p)); B.numbers.forEach(n => add(n[0], n[1]));
+    return m;
+  })();
+  const SAME = [["他", "她", "它"], ["二", "两"], ["哪", "那"], ["呢", "嘛"], ["的", "得", "地"], ["吗", "嘛", "么"]];
+  const DIG = "零一二三四五六七八九";
+  function num2zh(n) {
+    n = +n; if (n < 10) return DIG[n];
+    if (n < 20) return "十" + (n % 10 ? DIG[n % 10] : "");
+    if (n < 100) return DIG[n / 10 | 0] + "十" + (n % 10 ? DIG[n % 10] : "");
+    return String(n).split("").map(d => DIG[d]).join("");
+  }
+  const normZh = s => s.replace(/\d+/g, d => num2zh(d)).replace(/[^一-鿿]/g, "");
+  function charScore(a, b) {
+    if (a === b) return 2;
+    if (SAME.some(g => g.includes(a) && g.includes(b))) return 2;
+    const pa = CHAR_PY[a], pb = CHAR_PY[b];
+    if (pa && pb && [...pa].some(x => pb.has(x))) return 1;
+    return 0;
+  }
+  function grade(target, heard) {
+    const T = [...normZh(target)], H = [...normZh(heard)];
+    const n = T.length, m = H.length, dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1] + charScore(T[i - 1], H[j - 1]));
+    const marks = new Array(n).fill(0); let i = n, j = m;
+    while (i > 0 && j > 0) {
+      const sc = charScore(T[i - 1], H[j - 1]);
+      if (sc && dp[i][j] === dp[i - 1][j - 1] + sc) { marks[i - 1] = sc; i--; j--; }
+      else if (dp[i][j] === dp[i - 1][j]) i--; else j--;
+    }
+    const extra = Math.max(0, m - n);
+    const score = n ? Math.max(0, Math.round((marks.reduce((a, b) => a + b, 0) / (2 * n)) * 100 - extra * 5)) : 0;
+    return { T, marks, score, heard };
+  }
+  const gradeBest = (target, alts) => alts.map(a => grade(target, a)).sort((a, b) => b.score - a.score)[0] || grade(target, "");
+  function gradeHtml(g) {
+    const word = g.score >= 90 ? "完美！Chuẩn như phát thanh viên Bắc Kinh 🎙️" : g.score >= 70 ? "很好！Rất ổn, chỉnh thêm chút nữa là đẹp 👍" : g.score >= 40 ? "Gần được rồi! Nghe lại 🐢 bản chậm rồi nói từng chữ." : "Máy chưa hiểu lắm 😅 Nói to, chậm, rõ từng chữ thử nhé.";
+    return `<div class="pron"><div class="score-sm">${g.score}<small>/100</small></div><div style="flex:1">
+      <div class="hz" style="font-size:26px">${g.T.map((c, k) => `<span class="${g.marks[k] === 2 ? "ok-c" : g.marks[k] === 1 ? "near-c" : "bad-c"}">${c}</span>`).join("")}</div>
+      <div class="small">${word}</div>
+      <div class="small muted">Máy nghe được: <span class="hz">${esc(g.heard || "—")}</span></div>
+      <div class="small muted"><span class="ok-c">■</span> đúng · <span class="near-c">■</span> đúng âm nhưng có thể sai thanh · <span class="bad-c">■</span> chưa đúng</div></div></div>`;
+  }
+
   /* ---------- Bài học ---------- */
   function viewLesson(id, tab) {
     const l = byId(id); if (!l) return viewHome();
     tab = tab || "tu";
-    const tabs = [["tu", "📚 Từ vựng"], ["the", "🃏 Thẻ nhớ"], ["ngu-phap", "🧱 Ngữ pháp"], ["hoi-thoai", "💬 Hội thoại"], ["viet", "✍️ Viết"], ["kiem-tra", "🎯 Kiểm tra"]];
+    const tabs = [["tu", "📚 Từ vựng"], ["the", "🃏 Thẻ nhớ"], ["ngu-phap", "🧱 Ngữ pháp"], ["hoi-thoai", "💬 Hội thoại"], ["noi", "🎤 Luyện nói"], ["viet", "✍️ Viết"], ["kiem-tra", "🎯 Kiểm tra"]];
     const words = l.words.map(W);
     let body = `<div class="card" style="border-left:6px solid ${l.unit.color}">
       <div class="small muted">Chủ đề ${l.unit.id} · ${l.unit.name}</div>
@@ -224,6 +298,10 @@
     if (tab === "tu") {
       body += `<p class="small muted">🧠 Cách học: <b>Nghe</b> 🔊 → <b>nhìn</b> chữ và màu thanh → đọc <b>Hán Việt</b> → <b>hình dung</b> câu chuyện trong mẹo nhớ (càng buồn cười, càng nhớ lâu).</p>`;
       body += words.map(w => wordCard(w)).join("");
+      const st = (window.STORIES || {})[l.id];
+      if (st) body += `<div class="card story"><b>📖 Truyện vui ghi nhớ: ${esc(st.t)}</b><p>${esc(st.s)}</p>
+        <div class="small muted">Kỹ thuật “chuỗi liên tưởng”: nối các từ thành một câu chuyện phi lý để nhớ cả nhóm. Kể lại cho đồng nghiệp nghe là nhớ gấp đôi!</div>
+        <a class="btn ghost" style="margin-top:8px" href="#/gia-su/${l.id}/truyen">🐼 Nhờ gia sư AI kể truyện mới</a></div>`;
       body += `<a class="btn block" href="#/bai/${l.id}/the">Tiếp: Luyện thẻ nhớ ›</a>`;
     } else if (tab === "the") {
       body += `<div id="flash"></div>`;
@@ -242,6 +320,17 @@
       body += `<div id="write"></div>`;
     } else if (tab === "kiem-tra") {
       body += `<div id="quiz"></div>`;
+    } else if (tab === "noi") {
+      body += `<div class="card"><b>🎤 Nói theo mẫu</b> <span class="small">— Bấm 🔊 nghe mẫu (🐢 = chậm), rồi bấm 🎤 và đọc to. App so từng chữ máy nghe được với câu mẫu.</span>
+        <div class="small muted" style="margin-top:4px">Lưu ý thật thà: nhận giọng nói của trình duyệt trả về chữ Hán, không đo trực tiếp thanh điệu. Nhưng đọc sai thanh thường khiến máy ra chữ khác, nên chữ đỏ/vàng là dấu hiệu cần luyện lại.${window.AI && AI.hasKey() ? " Bấm 🐼 để gia sư AI giải thích cách sửa." : ""}</div></div>`;
+      const items = [...words.map(w => [w.h.replace(/\s*\/.*$/, "").replace(/…/g, ""), w.p, w.vi]),
+        ...l.grammar.flatMap(g => g.x.map(x => [x[0].replace(/\|/g, ""), x[1], x[2]])),
+        ...l.dialogue.map(d => [d[1].replace(/（.*?）/g, ""), d[2], d[3]])];
+      body += `<h3>Từ vựng</h3>` + items.map((it, k) => (k === words.length ? `<h3>Câu mẫu & hội thoại</h3>` : "") + `<div class="card speak" data-k="${k}">
+        <div class="row"><div style="flex:1"><div class="hz" style="font-size:${it[0].length > 6 ? 22 : 30}px">${esc(it[0])}</div><div class="small">${pinyinLine(it[1])}</div><div class="small muted">${esc(it[2])}</div></div>
+        <button class="chipbtn" data-say="${esc(it[0])}">🔊</button><button class="chipbtn slow" data-t="${esc(it[0])}">🐢</button><button class="btn mic" data-k="${k}">🎤</button></div><div class="res"></div></div>`).join("");
+      body += `<a class="btn block" href="#/bai/${l.id}/viet">Tiếp: Luyện viết ›</a>`;
+      window.__speakItems = items;
     }
     shell(`Bài ${l.id}: ${l.title}`, body, { back: "#/" });
 
@@ -252,6 +341,7 @@
     }
     if (tab === "viet") writer($("#write"), [...new Set(words.flatMap(w => [...w.h.replace(/[^一-鿿]/g, "")]))]);
     if (tab === "kiem-tra") quiz($("#quiz"), l);
+    if (tab === "noi") speakPractice(window.__speakItems);
   }
   const pinyinLine = p => p.split(/(\s+)/).map(s => /\s/.test(s) ? s : `<span class="t${toneOf(s)}">${esc(s)}</span>`).join("");
 
@@ -268,6 +358,121 @@
     if (!("speechSynthesis" in window)) return toast("Trình duyệt chưa hỗ trợ đọc.");
     speechSynthesis.cancel();
     list.forEach(t => { const u = new SpeechSynthesisUtterance(speakText(t)); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 0.8; speechSynthesis.speak(u); });
+  }
+
+  function speakPractice(items) {
+    document.querySelectorAll(".slow").forEach(b => b.onclick = () => say(b.dataset.t, 0.5));
+    document.querySelectorAll(".mic").forEach(b => b.onclick = async () => {
+      const it = items[+b.dataset.k], res = b.closest(".speak").querySelector(".res");
+      b.textContent = "🔴"; b.disabled = true;
+      try {
+        const alts = await listen("zh-CN");
+        const g = gradeBest(it[0], alts);
+        res.innerHTML = gradeHtml(g) + (window.AI && AI.hasKey() && g.score < 90 ? `<button class="btn ghost ask" style="margin-top:6px">🐼 Gia sư AI chỉ cách sửa</button><div class="ai-tip small"></div>` : "");
+        if (g.score >= 90) toast(pick(PRAISE));
+        const a = res.querySelector(".ask");
+        if (a) a.onclick = async () => {
+          a.disabled = true; a.textContent = "🐼 đang nghĩ…";
+          try { const r = await AI.pron(it[0], it[1], alts); res.querySelector(".ai-tip").innerHTML = `<div class="card fun" style="margin:6px 0 0">${esc(r.tip)}</div>`; a.remove(); }
+          catch (e) { a.disabled = false; a.textContent = "🐼 Thử lại"; toast(e.message, 3500); }
+        };
+      } catch (e) { res.innerHTML = `<div class="small" style="color:var(--bad)">${esc(srErr(e))}</div>`; }
+      b.textContent = "🎤"; b.disabled = false;
+    });
+  }
+
+  /* ---------- Gia sư AI ---------- */
+  let tutorLog = store.get("tutor", []); // [{who:'me'|'ai'|'story'|'err', ...}]
+  function knownWords(id) { return LESSONS.filter(x => x.id < id).flatMap(x => x.words.slice(0, 4).map(w => w[0])).slice(-60).join("、") || "(chưa có)"; }
+  function viewTutor(lid, mode) {
+    const cur = byId(lid) || LESSONS.find(l => !(progress[l.id] && progress[l.id].done)) || LESSONS[0];
+    if (!window.AI || !AI.hasKey()) {
+      shell("Gia sư AI 熊猫老师", aiSetupCard(true), { back: "#/" }); bindAiSetup(() => viewTutor(lid, mode)); return;
+    }
+    const bubble = m => m.who === "me" ? `<div class="msg me"><div class="bub">${esc(m.text)}</div></div>`
+      : m.who === "err" ? `<div class="msg"><div class="bub small" style="color:var(--bad)">⚠️ ${esc(m.text)}</div></div>`
+      : m.who === "story" ? `<div class="msg"><div class="av">🐼</div><div class="bub story"><b>😂 ${esc(m.r.title)}</b><p>${esc(m.r.story)}</p>${(m.r.words || []).map(w => `<span class="chipbtn hz" data-say="${esc(w.h)}">${esc(w.h)} <small>${esc(w.p)} · ${esc(w.vi)}</small></span>`).join(" ")}</div></div>`
+      : `<div class="msg"><div class="av">🐼</div><div class="bub">${m.r.correction ? `<div class="fix">✏️ ${esc(m.r.correction)}</div>` : ""}
+          <div class="row" style="align-items:flex-start"><div style="flex:1"><div class="hz" style="font-size:22px">${esc(m.r.zh)}</div><div class="small">${pinyinLine(m.r.pinyin)}</div>
+          <div class="small vi">${esc(m.r.vi)}</div>${profile.en ? `<div class="small muted">EN · ${esc(m.r.en)}</div>` : ""}</div>${sayBtn(m.r.zh)}</div>
+          ${m.r.tip ? `<div class="tipbox">💡 ${esc(m.r.tip)}</div>` : ""}</div></div>`;
+    shell("Gia sư AI 熊猫老师", `
+      <div class="card"><div class="row"><select id="lsel" style="flex:1">${LESSONS.map(x => `<option value="${x.id}" ${x.id === cur.id ? "selected" : ""}>Bài ${x.id}: ${x.title}</option>`).join("")}</select></div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="role">🎭 Nhập vai</button><button class="btn alt" id="story">😂 Kể truyện vui</button><button class="btn ghost" id="clear">🧹 Xóa</button></div>
+        <div class="small muted" style="margin-top:6px">Nhắn bằng chữ Hán, pinyin hay tiếng Việt đều được, hoặc bấm 🎤 để nói tiếng Trung. Gia sư sẽ sửa lỗi và trả lời bằng từ của bài bạn chọn.</div></div>
+      <div id="log">${tutorLog.map(bubble).join("") || `<div class="center muted small" style="padding:20px">Bấm 🎭 Nhập vai để bắt đầu trò chuyện về bài “${esc(cur.title)}” 🐼</div>`}</div>
+      <div class="composer"><textarea id="inp" rows="1" placeholder="Viết câu trả lời…"></textarea><button class="btn ghost" id="mic">🎤</button><button class="btn" id="send">➤</button></div>`, { back: "#/" });
+    const log = $("#log"), sel = $("#lsel");
+    const scroll = () => window.scrollTo(0, document.body.scrollHeight);
+    scroll();
+    const lesson = () => byId(sel.value);
+    const persist = () => { tutorLog = tutorLog.slice(-40); store.set("tutor", tutorLog); };
+    const busy = on => ["#send", "#role", "#story", "#mic"].forEach(s => $(s).disabled = on);
+    function add(m) { tutorLog.push(m); persist(); log.insertAdjacentHTML("beforeend", bubble(m)); scroll(); }
+    function buildHistory() {
+      // chỉ gửi phần hội thoại (không gửi truyện), xen kẽ user/assistant, tối đa 16 lượt
+      const h = [];
+      tutorLog.filter(m => m.who === "me" || m.who === "ai").slice(-16).forEach(m => {
+        const role = m.who === "me" ? "user" : "assistant", content = m.who === "me" ? (m.prompt || m.text) : JSON.stringify(m.r);
+        if (h.length && h[h.length - 1].role === role) h[h.length - 1].content += "\n" + content; else h.push({ role, content });
+      });
+      while (h.length && h[0].role !== "user") h.shift();
+      return h;
+    }
+    async function send(text, prompt) {
+      if (!text.trim()) return;
+      add({ who: "me", text, prompt });
+      busy(true); log.insertAdjacentHTML("beforeend", `<div class="msg" id="typing"><div class="av">🐼</div><div class="bub muted">đang gõ…</div></div>`); scroll();
+      try { const r = await AI.chat(lesson(), knownWords(lesson().id), buildHistory()); $("#typing").remove(); add({ who: "ai", r }); say(r.zh); }
+      catch (e) { $("#typing").remove(); add({ who: "err", text: e.message }); }
+      busy(false);
+    }
+    $("#send").onclick = () => { const v = $("#inp").value; $("#inp").value = ""; send(v); };
+    $("#inp").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#send").click(); } };
+    $("#role").onclick = () => send(`🎭 Nhập vai bài ${lesson().id}: ${lesson().title}`, `Bắt đầu một cuộc nhập vai mới theo tình huống của Bài ${lesson().id} (${lesson().title}). Bạn đóng một vai phù hợp (đồng nghiệp, người bán hàng, bạn bè...), chào tôi và hỏi câu đầu tiên.`);
+    $("#story").onclick = async () => {
+      busy(true); log.insertAdjacentHTML("beforeend", `<div class="msg" id="typing"><div class="av">🐼</div><div class="bub muted">đang nghĩ truyện…</div></div>`); scroll();
+      try { const r = await AI.story(lesson(), knownWords(lesson().id)); $("#typing").remove(); add({ who: "story", r }); }
+      catch (e) { $("#typing").remove(); add({ who: "err", text: e.message }); }
+      busy(false);
+    };
+    $("#clear").onclick = () => { tutorLog = []; persist(); viewTutor(sel.value); };
+    $("#mic").onclick = async () => {
+      const b = $("#mic"); b.textContent = "🔴";
+      try { const alts = await listen("zh-CN"); $("#inp").value = alts[0] || ""; if (alts[0]) send(alts[0], `(Tôi nói qua micro, máy nghe được: ${alts.slice(0, 3).join(" | ")}) ${alts[0]}`); }
+      catch (e) { toast(srErr(e), 4000); }
+      b.textContent = "🎤";
+    };
+    sel.onchange = () => { location.hash = `#/gia-su/${sel.value}`; };
+    if (mode === "truyen") { window.history.replaceState(null, "", `#/gia-su/${cur.id}`); $("#story").click(); }
+  }
+
+  function aiSetupCard(intro) {
+    const c = (window.AI && AI.cfg()) || {};
+    return `<div class="card hero">${intro ? `<h3>🐼 Gia sư AI 熊猫老师</h3><p class="small">Trò chuyện nhập vai bằng tiếng Trung, sửa lỗi câu của bạn, chỉ cách phát âm và kể chuyện vui theo từng bài. Chạy bằng Claude (Anthropic) với <b>khóa API của riêng bạn</b>.</p>` : `<h3>🐼 Gia sư AI</h3>`}
+      <ol class="small">
+        <li>Vào <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, đăng ký tài khoản.</li>
+        <li>Vào <b>Billing</b>, nạp tối thiểu 5 USD (trả trước, dùng đến đâu trừ đến đó).</li>
+        <li>Vào <b>Limits</b>, đặt giới hạn chi tiêu mỗi tháng (ví dụ 5 USD) cho yên tâm.</li>
+        <li>Vào <b>API Keys</b> → Create Key → sao chép khóa (bắt đầu bằng <code>sk-ant-</code>) và dán vào đây.</li>
+      </ol>
+      <input type="password" id="akey" placeholder="sk-ant-..." value="${esc(c.key || "")}" autocomplete="off">
+      <p></p><select id="amodel">${Object.entries((window.AI && AI.MODELS) || {}).map(([k, v]) => `<option value="${k}" ${(c.model || "claude-opus-5-5") === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      <div class="row" style="margin-top:10px"><button class="btn" id="asave">Lưu & thử</button>${c.key ? `<button class="btn ghost" id="adel">Xóa khóa</button>` : ""}</div>
+      <p class="small muted">💰 Chi phí ước tính: mỗi lượt chat khoảng 0,01–0,02 USD (~250–500đ) với Opus 5.5; chọn Haiku 5.5 thì rẻ hơn khoảng 40 lần. Học 20 lượt/ngày với Opus ≈ 5.000–10.000đ/ngày.</p>
+      <p class="small muted">🔒 Khóa chỉ lưu trên máy này và chỉ gửi tới máy chủ của Anthropic. Đừng dùng trên máy dùng chung, đừng chia sẻ khóa. Khi chia sẻ app cho người khác, mỗi người dùng khóa của họ (khóa của bạn không đi kèm link).</p></div>`;
+  }
+  function bindAiSetup(after) {
+    const s = $("#asave"); if (!s) return;
+    s.onclick = async () => {
+      const key = $("#akey").value.trim(), model = $("#amodel").value;
+      if (!/^sk-ant-/.test(key)) return toast("Khóa phải bắt đầu bằng sk-ant-", 3000);
+      AI.setCfg({ key, model }); s.disabled = true; s.textContent = "Đang thử…";
+      try { const r = await AI.test(); toast("Kết nối được! 🐼 " + r.tip, 3500); after && after(); }
+      catch (e) { toast(e.message, 5000); }
+      s.disabled = false; s.textContent = "Lưu & thử";
+    };
+    const d = $("#adel"); if (d) d.onclick = () => { AI.setCfg({}); toast("Đã xóa khóa khỏi máy."); after && after(); };
   }
 
   /* ---------- Thẻ nhớ ---------- */
@@ -478,6 +683,7 @@
         <li><b>🔁 Ôn tập ngắt quãng (SRS)</b> — thẻ nhớ tự lên lịch ôn sau 1 → 3 → 7 → 14 → 30+ ngày. Nghiên cứu cho thấy ôn giãn cách + tự kiểm tra (gợi nhớ chủ động) hiệu quả hơn nhiều so với đọc đi đọc lại.</li>
         <li><b>🎯 Kiểm tra ngay</b> — mỗi bài kết thúc bằng bài kiểm tra 4 dạng (nhìn chữ, nghe, pinyin, sắp xếp câu). Đạt 70% mới mở “đã xong”.</li>
         <li><b>👩‍🏫 Dạy lại người khác</b> — cuối bài gợi ý giảng lại 3 từ cho ai đó.</li>
+        <li><b>🎤 Luyện nói có chấm điểm</b> — nói theo mẫu, app so từng chữ máy nghe được; 🐼 gia sư AI nhập vai, sửa lỗi và kể chuyện vui theo bài (cần khóa API).</li>
         <li><b>🎁 Tự thưởng & chuỗi ngày 🔥</b> — liên kết việc học với cảm xúc vui, giữ thói quen 10–15 phút mỗi ngày.</li>
       </ol>
       <p class="small muted">Lộ trình: Ngữ âm & Chữ Hán → 7 chủ đề / 26 bài (Trường học & công sở, Mua sắm, Gia đình, Thời tiết, Kỳ nghỉ, Sức khỏe, Sống & học ở Trung Quốc). Ngữ pháp bám theo các điểm HSK1–3: 是, 吗, 的, 在, 有, lượng từ, 了, 过, 比, 得, 把… Bản này có ~${ALLWORDS.size} từ cốt lõi; có thể mở rộng lên khung ~800 từ.</p></div>
@@ -487,7 +693,8 @@
         <p class="small">Lý do học của bạn:</p><textarea id="reason" rows="2">${esc(profile.reason)}</textarea>
         <div class="row" style="margin-top:10px"><button class="btn" id="sv">Lưu</button><button class="btn ghost" id="test">🔊 Thử giọng đọc</button><button class="btn ghost" id="rs">Xóa tiến độ</button></div>
         <p class="small muted">Giọng đọc dùng sẵn trong máy. Nếu không nghe được, hãy cài giọng “Chinese (China)” trong cài đặt Ngôn ngữ / Text-to-speech của điện thoại. Dữ liệu học lưu ngay trên máy này.</p>
-      </div>`);
+      </div>${aiSetupCard(false)}`);
+    bindAiSetup(() => viewMethod());
     $("#sv").onclick = () => { profile.en = $("#en").checked; profile.goal = +$("#goal").value; profile.reason = $("#reason").value.trim(); save(); toast("Đã lưu ✔"); };
     $("#test").onclick = () => say("你好！欢迎学习汉语。");
     $("#rs").onclick = e => {
@@ -508,6 +715,7 @@
       case "so-do": return viewMindmap(parts[1]);
       case "tu-dien": return viewDict();
       case "phuong-phap": return viewMethod();
+      case "gia-su": return viewTutor(parts[1], parts[2]);
       default: return viewHome();
     }
   }

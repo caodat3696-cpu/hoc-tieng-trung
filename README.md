@@ -9,11 +9,17 @@ Mở `index.html` bằng trình duyệt, hoặc đưa cả thư mục lên bất
 ## Cấu trúc
 - `index.html`, `styles.css`, `app.js` — giao diện và logic
 - `data/basics.js` — Ngữ âm & Chữ Hán (thanh điệu, pinyin, biến điệu, số đếm, nét, bộ thủ)
+- `data/stories.js` — 26 truyện vui ghi nhớ (mỗi bài một truyện)
 - `data/lessons.js` — 7 chủ đề / 26 bài: từ vựng (chữ Hán, pinyin, Hán Việt, nghĩa Việt, nghĩa Anh, mẹo nhớ), ngữ pháp, hội thoại, góc vui
 - `manifest.webmanifest`, `sw.js`, `icon.svg` — để cài như app và học offline
 
 ## Mỗi bài học
-Từ vựng → Thẻ nhớ (tự đưa vào lịch ôn) → Ngữ pháp → Hội thoại (nghe, ẩn nghĩa, nhập vai) → Luyện viết (tô chữ) → Kiểm tra (4 dạng + sắp xếp câu, đạt 70% để qua bài).
+Từ vựng + truyện vui ghi nhớ → Thẻ nhớ (tự đưa vào lịch ôn) → Ngữ pháp → Hội thoại (nghe, ẩn nghĩa, nhập vai) → 🎤 Luyện nói (chấm từng chữ) → Luyện viết (tô chữ) → Kiểm tra (4 dạng + sắp xếp câu, đạt 70% để qua bài).
+
+## Giọng nói & gia sư AI
+- **Luyện nói**: dùng nhận giọng nói có sẵn của trình duyệt (Safari trên iPhone cần bật Siri & Đọc chính tả; Chrome trên Android). Không cần khóa API. Máy trả về chữ Hán nên app so từng chữ với câu mẫu; chữ đồng âm khác chữ được đánh dấu vàng (có thể sai thanh).
+- **Gia sư AI 熊猫老师** (`ai.js`): nhập vai hội thoại theo bài, sửa lỗi, mẹo nhớ hài hước, kể truyện vui, giải thích lỗi phát âm. Gọi Claude API trực tiếp từ trình duyệt bằng khóa API của người dùng (lưu trong localStorage của máy đó). Mặc định Claude Opus 5.5, có thể chọn Claude Haiku 5.5 cho rẻ hơn.
+- `vendor/anthropic.mjs`: bản đóng gói trình duyệt của `@anthropic-ai/sdk@1.10.0` (MIT).
 
 ## Phương pháp
 1. Mục tiêu & lý do học (Adam Khoo) hiện mỗi ngày trên trang chủ.

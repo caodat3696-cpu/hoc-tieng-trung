@@ -116,3 +116,21 @@ textarea,input[type=text],select{width:100%;font:inherit;border:1px solid var(--
 .center{text-align:center}
 .score{font-size:48px;font-weight:800;color:var(--brand)}
 @media (min-width:700px){ .flash{height:340px} }
+/* Luyện nói */
+.pron{display:flex;gap:12px;align-items:center;margin-top:10px;background:#fffaf6;border-radius:12px;padding:8px 10px}
+.score-sm{font-size:30px;font-weight:800;color:var(--brand);min-width:62px;text-align:center}
+.score-sm small{font-size:12px;color:var(--muted);font-weight:400}
+.ok-c{color:#2e7d32}.near-c{color:#f9a825}.bad-c{color:#c62828;text-decoration:underline wavy}
+.btn.mic{border-radius:50%;width:46px;height:46px;padding:0;font-size:20px}
+/* Gia sư */
+.msg{display:flex;gap:8px;margin:10px 0;align-items:flex-start}
+.msg .av{flex:none;width:36px;height:36px;border-radius:50%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:20px}
+.msg .bub{background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px 12px;max-width:85%;flex:1}
+.msg.me{justify-content:flex-end}.msg.me .bub{background:var(--brand);color:#fff;border:0;flex:none}
+.fix{background:#ffebee;border-radius:10px;padding:6px 8px;font-size:14px;margin-bottom:6px}
+.tipbox{background:#fff6d8;border-radius:10px;padding:6px 8px;font-size:14px;margin-top:6px}
+.story p{white-space:pre-line}
+.card.story{background:linear-gradient(135deg,#fff3e0,#ffe0e9);border:0}
+.composer{position:sticky;bottom:76px;display:flex;gap:6px;background:var(--bg);padding:8px 0}
+.composer textarea{flex:1;resize:none;font-size:16px}
+nav.bottom a{font-size:11px}
