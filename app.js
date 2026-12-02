@@ -447,32 +447,64 @@
     if (mode === "truyen") { window.history.replaceState(null, "", `#/gia-su/${cur.id}`); $("#story").click(); }
   }
 
-  function aiSetupCard(intro) {
-    const c = (window.AI && AI.cfg()) || {};
-    return `<div class="card hero">${intro ? `<h3>🐼 Gia sư AI 熊猫老师</h3><p class="small">Trò chuyện nhập vai bằng tiếng Trung, sửa lỗi câu của bạn, chỉ cách phát âm và kể chuyện vui theo từng bài. Chạy bằng Claude (Anthropic) với <b>khóa API của riêng bạn</b>.</p>` : `<h3>🐼 Gia sư AI</h3>`}
-      <ol class="small">
-        <li>Vào <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, đăng ký tài khoản.</li>
-        <li>Vào <b>Billing</b>, nạp tối thiểu 5 USD (trả trước, dùng đến đâu trừ đến đó).</li>
-        <li>Vào <b>Limits</b>, đặt giới hạn chi tiêu mỗi tháng (ví dụ 5 USD) cho yên tâm.</li>
-        <li>Vào <b>API Keys</b> → Create Key → sao chép khóa (bắt đầu bằng <code>sk-ant-</code>) và dán vào đây.</li>
-      </ol>
-      <input type="password" id="akey" placeholder="sk-ant-..." value="${esc(c.key || "")}" autocomplete="off">
-      <p></p><select id="amodel">${Object.entries((window.AI && AI.MODELS) || {}).map(([k, v]) => `<option value="${k}" ${(c.model || "claude-opus-5-5") === k ? "selected" : ""}>${v}</option>`).join("")}</select>
-      <div class="row" style="margin-top:10px"><button class="btn" id="asave">Lưu & thử</button>${c.key ? `<button class="btn ghost" id="adel">Xóa khóa</button>` : ""}</div>
-      <p class="small muted">💰 Chi phí ước tính: mỗi lượt chat khoảng 0,01–0,02 USD (~250–500đ) với Opus 5.5; chọn Haiku 5.5 thì rẻ hơn khoảng 40 lần. Học 20 lượt/ngày với Opus ≈ 5.000–10.000đ/ngày.</p>
-      <p class="small muted">🔒 Khóa chỉ lưu trên máy này và chỉ gửi tới máy chủ của Anthropic. Đừng dùng trên máy dùng chung, đừng chia sẻ khóa. Khi chia sẻ app cho người khác, mỗi người dùng khóa của họ (khóa của bạn không đi kèm link).</p></div>`;
+  const AI_HELP = {
+    gemini: `<ol class="small">
+        <li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> và đăng nhập bằng tài khoản Google (Gmail).</li>
+        <li>Bấm <b>Create API key</b> (Tạo khóa API), chọn dự án mặc định.</li>
+        <li>Sao chép khóa (bắt đầu bằng <code>AIza</code>) rồi dán vào ô dưới.</li></ol>
+      <p class="small muted">🆓 Miễn phí, không cần thẻ ngân hàng. Giới hạn khoảng vài chục lượt mỗi phút và vài trăm đến hơn nghìn lượt mỗi ngày tùy mô hình, quá đủ để học. Lưu ý: ở gói miễn phí, Google có thể dùng nội dung trò chuyện để cải thiện sản phẩm, nên đừng gõ thông tin cá nhân nhạy cảm.</p>`,
+    groq: `<ol class="small">
+        <li>Mở <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>, đăng nhập bằng Google hoặc email.</li>
+        <li>Bấm <b>Create API Key</b>, đặt tên bất kỳ (ví dụ “hoc tieng trung”).</li>
+        <li>Sao chép khóa (bắt đầu bằng <code>gsk_</code>) rồi dán vào ô dưới. Khóa chỉ hiện một lần nên hãy lưu lại.</li></ol>
+      <p class="small muted">🆓 Miễn phí, không cần thẻ. Khoảng 30 lượt/phút và 1.000 lượt/ngày. Trả lời rất nhanh. Nên tạo thêm khóa Groq để làm <b>dự phòng</b>: khi Gemini hết lượt, app tự chuyển sang Groq.</p>`,
+    claude: `<ol class="small">
+        <li>Vào <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, đăng ký, vào <b>Billing</b> nạp tối thiểu 5 USD.</li>
+        <li>Vào <b>Limits</b> đặt giới hạn chi tiêu mỗi tháng.</li>
+        <li>Vào <b>API Keys</b> → Create Key → sao chép khóa (bắt đầu bằng <code>sk-ant-</code>).</li></ol>
+      <p class="small muted">💰 Trả phí: mỗi lượt khoảng 250–500đ với Opus 5.5, Haiku 5.5 rẻ hơn ~40 lần. Sửa lỗi và giải thích ngữ pháp chính xác nhất.</p>`
+  };
+  function aiSetupCard(intro, prov) {
+    if (!window.AI) return "";
+    const c = AI.cfg(), p = prov || c.provider, P = AI.PROVIDERS;
+    const cur = c.models[p] || "";
+    const opts = p === "claude" ? Object.entries(AI.CLAUDE_MODELS).map(([k, v]) => `<option value="${k}" ${(cur || "claude-opus-5-5") === k ? "selected" : ""}>${v}</option>`).join("")
+      : `<option value="">Tự chọn mô hình phù hợp</option>${cur ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : ""}`;
+    const have = Object.keys(P).filter(k => c.keys[k]).map(k => P[k].name.split(" —")[0]);
+    return `<div class="card hero" id="aicard">${intro ? `<h3>🐼 Gia sư AI 熊猫老师</h3><p class="small">Trò chuyện nhập vai bằng tiếng Trung, sửa lỗi câu của bạn, chỉ cách phát âm và kể chuyện vui theo từng bài. Có <b>lựa chọn miễn phí</b>: chỉ cần tạo một khóa API (mất khoảng 2 phút).</p>` : `<h3>🐼 Gia sư AI</h3>`}
+      <label class="small"><b>Chọn AI:</b></label>
+      <select id="aprov">${Object.entries(P).map(([k, v]) => `<option value="${k}" ${k === p ? "selected" : ""}>${v.name}${c.keys[k] ? " ✓" : ""}</option>`).join("")}</select>
+      ${AI_HELP[p]}
+      <input type="password" id="akey" placeholder="Dán khóa ${P[p].prefix}..." value="${esc(c.keys[p] || "")}" autocomplete="off">
+      <p></p><label class="small">Mô hình:</label><select id="amodel">${opts}</select>
+      <div class="row" style="margin-top:10px"><button class="btn" id="asave">Lưu & thử</button>${c.keys[p] ? `<button class="btn ghost" id="adel">Xóa khóa này</button>` : ""}</div>
+      ${have.length ? `<p class="small">Đang dùng: <b>${P[c.provider].name.split(" —")[0]}</b>. Khóa đã lưu: ${have.join(", ")}.</p>` : ""}
+      <p class="small muted">🔒 Khóa chỉ lưu trên máy này và chỉ gửi tới máy chủ của nhà cung cấp AI. Khi chia sẻ link app, khóa của bạn không đi kèm.</p></div>`;
   }
   function bindAiSetup(after) {
     const s = $("#asave"); if (!s) return;
+    const rerender = p => { $("#aicard").outerHTML = aiSetupCard(!!$("#aicard h3") && $("#aicard h3").textContent.includes("熊猫"), p); bindAiSetup(after); };
+    $("#aprov").onchange = () => rerender($("#aprov").value);
     s.onclick = async () => {
-      const key = $("#akey").value.trim(), model = $("#amodel").value;
-      if (!/^sk-ant-/.test(key)) return toast("Khóa phải bắt đầu bằng sk-ant-", 3000);
-      AI.setCfg({ key, model }); s.disabled = true; s.textContent = "Đang thử…";
-      try { const r = await AI.test(); toast("Kết nối được! 🐼 " + r.tip, 3500); after && after(); }
-      catch (e) { toast(e.message, 5000); }
+      const p = $("#aprov").value, key = $("#akey").value.trim(), pre = AI.PROVIDERS[p].prefix;
+      if (!key.startsWith(pre)) return toast(`Khóa ${AI.PROVIDERS[p].name.split(" —")[0]} phải bắt đầu bằng ${pre}`, 3500);
+      const c = AI.cfg(); c.provider = p; c.keys[p] = key; c.models[p] = $("#amodel").value; AI.setCfg(c);
+      s.disabled = true; s.textContent = "Đang thử…";
+      try {
+        if (p !== "claude") {
+          const list = await AI.listModels(p, key);
+          const c2 = AI.cfg();
+          if (!c2.models[p] || !list.includes(c2.models[p])) c2.models[p] = p === "gemini" ? AI.pickGemini(list) : (list.includes(AI.PROVIDERS.groq.defModel) ? AI.PROVIDERS.groq.defModel : list[0]);
+          AI.setCfg(c2);
+          $("#amodel").innerHTML = list.map(m => `<option ${m === c2.models[p] ? "selected" : ""}>${esc(m)}</option>`).join("");
+          $("#amodel").onchange = () => { const c3 = AI.cfg(); c3.models[p] = $("#amodel").value; AI.setCfg(c3); };
+        }
+        const r = await AI.test(); toast("Kết nối được! 🐼 " + r.tip, 4000);
+        if (after) setTimeout(after, 1200);
+      } catch (e) { toast(e.message, 5000); }
       s.disabled = false; s.textContent = "Lưu & thử";
     };
-    const d = $("#adel"); if (d) d.onclick = () => { AI.setCfg({}); toast("Đã xóa khóa khỏi máy."); after && after(); };
+    const d = $("#adel"); if (d) d.onclick = () => { const p = $("#aprov").value, c = AI.cfg(); delete c.keys[p]; delete c.models[p]; AI.setCfg(c); toast("Đã xóa khóa khỏi máy."); rerender(p); };
   }
 
   /* ---------- Thẻ nhớ ---------- */
@@ -683,7 +715,7 @@
         <li><b>🔁 Ôn tập ngắt quãng (SRS)</b> — thẻ nhớ tự lên lịch ôn sau 1 → 3 → 7 → 14 → 30+ ngày. Nghiên cứu cho thấy ôn giãn cách + tự kiểm tra (gợi nhớ chủ động) hiệu quả hơn nhiều so với đọc đi đọc lại.</li>
         <li><b>🎯 Kiểm tra ngay</b> — mỗi bài kết thúc bằng bài kiểm tra 4 dạng (nhìn chữ, nghe, pinyin, sắp xếp câu). Đạt 70% mới mở “đã xong”.</li>
         <li><b>👩‍🏫 Dạy lại người khác</b> — cuối bài gợi ý giảng lại 3 từ cho ai đó.</li>
-        <li><b>🎤 Luyện nói có chấm điểm</b> — nói theo mẫu, app so từng chữ máy nghe được; 🐼 gia sư AI nhập vai, sửa lỗi và kể chuyện vui theo bài (cần khóa API).</li>
+        <li><b>🎤 Luyện nói có chấm điểm</b> — nói theo mẫu, app so từng chữ máy nghe được; 🐼 gia sư AI nhập vai, sửa lỗi và kể chuyện vui theo bài (dùng Gemini/Groq miễn phí hoặc Claude trả phí).</li>
         <li><b>🎁 Tự thưởng & chuỗi ngày 🔥</b> — liên kết việc học với cảm xúc vui, giữ thói quen 10–15 phút mỗi ngày.</li>
       </ol>
       <p class="small muted">Lộ trình: Ngữ âm & Chữ Hán → 7 chủ đề / 26 bài (Trường học & công sở, Mua sắm, Gia đình, Thời tiết, Kỳ nghỉ, Sức khỏe, Sống & học ở Trung Quốc). Ngữ pháp bám theo các điểm HSK1–3: 是, 吗, 的, 在, 有, lượng từ, 了, 过, 比, 得, 把… Bản này có ~${ALLWORDS.size} từ cốt lõi; có thể mở rộng lên khung ~800 từ.</p></div>

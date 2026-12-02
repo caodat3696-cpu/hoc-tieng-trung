@@ -18,7 +18,7 @@ Từ vựng + truyện vui ghi nhớ → Thẻ nhớ (tự đưa vào lịch ôn
 
 ## Giọng nói & gia sư AI
 - **Luyện nói**: dùng nhận giọng nói có sẵn của trình duyệt (Safari trên iPhone cần bật Siri & Đọc chính tả; Chrome trên Android). Không cần khóa API. Máy trả về chữ Hán nên app so từng chữ với câu mẫu; chữ đồng âm khác chữ được đánh dấu vàng (có thể sai thanh).
-- **Gia sư AI 熊猫老师** (`ai.js`): nhập vai hội thoại theo bài, sửa lỗi, mẹo nhớ hài hước, kể truyện vui, giải thích lỗi phát âm. Gọi Claude API trực tiếp từ trình duyệt bằng khóa API của người dùng (lưu trong localStorage của máy đó). Mặc định Claude Opus 5.5, có thể chọn Claude Haiku 5.5 cho rẻ hơn.
+- **Gia sư AI 熊猫老师** (`ai.js`): nhập vai hội thoại theo bài, sửa lỗi, mẹo nhớ hài hước, kể truyện vui, giải thích lỗi phát âm. Gọi AI trực tiếp từ trình duyệt bằng khóa API của người dùng (lưu trong localStorage của máy đó). Chọn được: Google Gemini (miễn phí, mặc định, tự chọn mô hình Flash mới nhất), Groq (miễn phí, tự dùng làm dự phòng khi Gemini hết lượt) hoặc Claude (trả phí: Opus 5.5 / Haiku 5.5).
 - `vendor/anthropic.mjs`: bản đóng gói trình duyệt của `@anthropic-ai/sdk@1.10.0` (MIT).
 
 ## Phương pháp

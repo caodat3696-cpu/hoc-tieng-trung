@@ -109,7 +109,7 @@ h3{font-size:17px;margin:8px 0}
 .mm{width:100%;height:auto;background:#fff;border-radius:16px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:30;padding:16px}
 .modal .card{max-width:520px;width:100%;max-height:90vh;overflow:auto}
-textarea,input[type=text],select{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff}
+textarea,input[type=text],input[type=password],select{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff}
 .method li{margin:6px 0}
 .badge{display:inline-block;font-size:12px;border-radius:99px;padding:2px 8px;background:#ffe9df;color:var(--brand);font-weight:600}
 .switch{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
