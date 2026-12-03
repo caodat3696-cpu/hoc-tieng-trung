@@ -451,7 +451,7 @@
     gemini: `<ol class="small">
         <li>Mở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> và đăng nhập bằng tài khoản Google (Gmail).</li>
         <li>Bấm <b>Create API key</b> (Tạo khóa API), chọn dự án mặc định.</li>
-        <li>Sao chép khóa (bắt đầu bằng <code>AIza</code>) rồi dán vào ô dưới.</li></ol>
+        <li>Bấm <b>Sao chép khóa</b> (khóa mới bắt đầu bằng <code>AQ.</code>, khóa cũ bắt đầu bằng <code>AIza</code>) rồi dán vào ô dưới.</li></ol>
       <p class="small muted">🆓 Miễn phí, không cần thẻ ngân hàng. Giới hạn khoảng vài chục lượt mỗi phút và vài trăm đến hơn nghìn lượt mỗi ngày tùy mô hình, quá đủ để học. Lưu ý: ở gói miễn phí, Google có thể dùng nội dung trò chuyện để cải thiện sản phẩm, nên đừng gõ thông tin cá nhân nhạy cảm.</p>`,
     groq: `<ol class="small">
         <li>Mở <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>, đăng nhập bằng Google hoặc email.</li>
@@ -475,7 +475,7 @@
       <label class="small"><b>Chọn AI:</b></label>
       <select id="aprov">${Object.entries(P).map(([k, v]) => `<option value="${k}" ${k === p ? "selected" : ""}>${v.name}${c.keys[k] ? " ✓" : ""}</option>`).join("")}</select>
       ${AI_HELP[p]}
-      <input type="password" id="akey" placeholder="Dán khóa ${P[p].prefix}..." value="${esc(c.keys[p] || "")}" autocomplete="off">
+      <input type="password" id="akey" placeholder="Dán khóa ${(P[p].prefixes || [P[p].prefix]).join(" / ")}..." value="${esc(c.keys[p] || "")}" autocomplete="off">
       <p></p><label class="small">Mô hình:</label><select id="amodel">${opts}</select>
       <div class="row" style="margin-top:10px"><button class="btn" id="asave">Lưu & thử</button>${c.keys[p] ? `<button class="btn ghost" id="adel">Xóa khóa này</button>` : ""}</div>
       ${have.length ? `<p class="small">Đang dùng: <b>${P[c.provider].name.split(" —")[0]}</b>. Khóa đã lưu: ${have.join(", ")}.</p>` : ""}
@@ -486,8 +486,9 @@
     const rerender = p => { $("#aicard").outerHTML = aiSetupCard(!!$("#aicard h3") && $("#aicard h3").textContent.includes("熊猫"), p); bindAiSetup(after); };
     $("#aprov").onchange = () => rerender($("#aprov").value);
     s.onclick = async () => {
-      const p = $("#aprov").value, key = $("#akey").value.trim(), pre = AI.PROVIDERS[p].prefix;
-      if (!key.startsWith(pre)) return toast(`Khóa ${AI.PROVIDERS[p].name.split(" —")[0]} phải bắt đầu bằng ${pre}`, 3500);
+      const p = $("#aprov").value, key = $("#akey").value.trim(), pres = AI.PROVIDERS[p].prefixes || [AI.PROVIDERS[p].prefix];
+      if (!key) return toast("Hãy dán khóa API vào ô trước.", 3000);
+      if (!pres.some(x => key.startsWith(x))) return toast(`Khóa ${AI.PROVIDERS[p].name.split(" —")[0]} thường bắt đầu bằng ${pres.join(" hoặc ")}. Kiểm tra lại xem đã sao chép đủ chưa.`, 4000);
       const c = AI.cfg(); c.provider = p; c.keys[p] = key; c.models[p] = $("#amodel").value; AI.setCfg(c);
       s.disabled = true; s.textContent = "Đang thử…";
       try {

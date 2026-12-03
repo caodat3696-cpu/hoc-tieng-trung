@@ -5,7 +5,7 @@ window.AI = (function () {
   "use strict";
   const KEY = "hz.ai";
   const PROVIDERS = {
-    gemini: { name: "Google Gemini — miễn phí (khuyên dùng)", free: true, prefix: "AIza", defModel: "" },
+    gemini: { name: "Google Gemini — miễn phí (khuyên dùng)", free: true, prefix: "AIza", prefixes: ["AIza", "AQ."], defModel: "" },
     groq: { name: "Groq — miễn phí, rất nhanh", free: true, prefix: "gsk_", defModel: "openai/gpt-oss-120b" },
     claude: { name: "Claude (Anthropic) — trả phí, giỏi nhất", free: false, prefix: "sk-ant-", defModel: "claude-opus-5-5" }
   };
@@ -61,7 +61,7 @@ window.AI = (function () {
   /* ---- Gemini (REST) ---- */
   const GEM = "https://generativelanguage.googleapis.com/v1beta/";
   async function geminiModels(key) {
-    const r = await fetch(GEM + "models?pageSize=200&key=" + encodeURIComponent(key)).catch(() => null);
+    const r = await fetch(GEM + "models?pageSize=200", { headers: { "x-goog-api-key": key } }).catch(() => null);
     if (!r) throw friendly("gemini", 0);
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw friendly("gemini", r.status, j.error && j.error.message);
@@ -84,8 +84,9 @@ window.AI = (function () {
       contents: messages.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
       generationConfig: { responseMimeType: "application/json", temperature: 0.8 }
     };
-    const r = await fetch(GEM + "models/" + model + ":generateContent?key=" + encodeURIComponent(key), {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    // Gửi khóa qua header x-goog-api-key: dùng được cho cả khóa cũ (AIza...) và khóa mới (AQ....)
+    const r = await fetch(GEM + "models/" + model + ":generateContent", {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body)
     }).catch(() => null);
     if (!r) throw friendly("gemini", 0);
     const j = await r.json().catch(() => ({}));
