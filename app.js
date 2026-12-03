@@ -11,6 +11,7 @@
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pick = a => a[Math.random() * a.length | 0];
   const DAY = 864e5;
+  const APP_VERSION = "2026-12-03 (v5)";
 
   /* ---------- Lưu trữ ---------- */
   const store = {
@@ -726,7 +727,7 @@
         <p class="small">Lý do học của bạn:</p><textarea id="reason" rows="2">${esc(profile.reason)}</textarea>
         <div class="row" style="margin-top:10px"><button class="btn" id="sv">Lưu</button><button class="btn ghost" id="test">🔊 Thử giọng đọc</button><button class="btn ghost" id="rs">Xóa tiến độ</button></div>
         <p class="small muted">Giọng đọc dùng sẵn trong máy. Nếu không nghe được, hãy cài giọng “Chinese (China)” trong cài đặt Ngôn ngữ / Text-to-speech của điện thoại. Dữ liệu học lưu ngay trên máy này.</p>
-      </div>${aiSetupCard(false)}`);
+      </div>${aiSetupCard(false)}<p class="small muted center">Phiên bản app: ${APP_VERSION}</p>`);
     bindAiSetup(() => viewMethod());
     $("#sv").onclick = () => { profile.en = $("#en").checked; profile.goal = +$("#goal").value; profile.reason = $("#reason").value.trim(); save(); toast("Đã lưu ✔"); };
     $("#test").onclick = () => say("你好！欢迎学习汉语。");
@@ -760,6 +761,13 @@
   route();
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    // Khi có bản mới, service worker mới tự kích hoạt và trang tự tải lại một lần
+    const hadCtrl = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadCtrl && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => {
+      r.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") r.update().catch(() => {}); });
+    }).catch(() => {});
   }
 })();
