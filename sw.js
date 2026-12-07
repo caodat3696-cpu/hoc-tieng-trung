@@ -1,5 +1,5 @@
 /* Service worker: luôn lấy bản mới nhất từ mạng (bỏ qua cache HTTP), chỉ dùng bản lưu khi mất mạng. */
-const C = "hanyu-v5";
+const C = "hanyu-v6";
 const FILES = ["./", "index.html", "styles.css", "app.js", "ai.js", "data/lessons.js", "data/basics.js", "data/stories.js", "icon.svg", "manifest.webmanifest"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).catch(() => {})); });
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));

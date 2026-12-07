@@ -142,8 +142,8 @@ window.AI = (function () {
 
   const str = { type: "string" };
   const obj = (props) => ({ type: "object", properties: props, required: Object.keys(props), additionalProperties: false });
-  const CHAT = { schema: obj({ correction: str, zh: str, pinyin: str, vi: str, en: str, tip: str }),
-    shape: '{"correction": "sửa lỗi bằng tiếng Việt hoặc \\"\\"", "zh": "câu tiếng Trung", "pinyin": "pinyin có dấu", "vi": "nghĩa tiếng Việt", "en": "nghĩa tiếng Anh", "tip": "mẹo nhớ hài hước hoặc \\"\\""}' };
+  const CHAT = { schema: obj({ correction: str, fix_zh: str, zh: str, pinyin: str, vi: str, en: str, tip: str }),
+    shape: '{"correction": "sửa lỗi bằng tiếng Việt hoặc \\"\\"", "fix_zh": "câu đúng bằng chữ Hán hoặc \\"\\"", "zh": "câu tiếng Trung", "pinyin": "pinyin có dấu", "vi": "nghĩa tiếng Việt", "en": "nghĩa tiếng Anh", "tip": "mẹo nhớ hài hước hoặc \\"\\""}' };
   const STORY = { schema: obj({ title: str, story: str, words: { type: "array", items: obj({ h: str, p: str, vi: str }) } }),
     shape: '{"title": "tên truyện", "story": "câu chuyện", "words": [{"h": "chữ Hán", "p": "pinyin", "vi": "nghĩa"}]}' };
   const PRON = { schema: obj({ tip: str }), shape: '{"tip": "lời khuyên"}' };
@@ -158,7 +158,7 @@ Ngữ pháp bài này: ${lesson.grammar.map(g => g.t + " " + g.f).join("; ")}.
 Cách dạy:
 - Nói tiếng Trung thật đơn giản: tối đa 2 câu ngắn mỗi lượt, gần như chỉ dùng từ đã học, ưu tiên từ và ngữ pháp của bài này.
 - Trường zh: câu tiếng Trung (chữ Hán giản thể). pinyin: pinyin có dấu thanh. vi: nghĩa tiếng Việt. en: nghĩa tiếng Anh ngắn.
-- Trường correction: nếu câu vừa rồi của người học sai từ, sai ngữ pháp hoặc chưa tự nhiên, sửa nhẹ nhàng bằng tiếng Việt và đưa câu đúng (chữ Hán + pinyin). Nếu người học viết tiếng Việt, gợi ý cách nói câu đó bằng tiếng Trung. Nếu không có gì cần sửa thì để chuỗi rỗng.
+- Trường correction: nếu câu vừa rồi của người học sai từ, sai ngữ pháp hoặc chưa tự nhiên, sửa nhẹ nhàng bằng tiếng Việt và đưa câu đúng (chữ Hán + pinyin). Nếu người học viết tiếng Việt, gợi ý cách nói câu đó bằng tiếng Trung. Nếu không có gì cần sửa thì để chuỗi rỗng. Trường fix_zh: chỉ chữ Hán của câu đúng mà người học nên nói (để máy đọc mẫu), không có thì để chuỗi rỗng.
 - Trường tip: thỉnh thoảng (khoảng 1/2 số lượt) cho một mẹo nhớ hài hước bằng tiếng Việt: liên tưởng Hán Việt, tách bộ thủ thành câu chuyện, hình ảnh phóng đại buồn cười, kiểu sách “Tôi Tài Giỏi, Bạn Cũng Thế!”. Không có thì để chuỗi rỗng.
 - Luôn kết thúc zh bằng một câu hỏi hoặc lời mời để người học trả lời tiếp, như đang nhập vai tình huống của bài (công sở, cửa hàng, gia đình...).
 - Tin nhắn của người học có thể đến từ micro nên đôi khi bị nhận sai chữ đồng âm: hãy đoán ý họ muốn nói, và nhắc khéo về thanh điệu nếu có vẻ họ đọc sai thanh.

@@ -134,3 +134,17 @@ textarea,input[type=text],input[type=password],select{width:100%;font:inherit;bo
 .composer{position:sticky;bottom:76px;display:flex;gap:6px;background:var(--bg);padding:8px 0}
 .composer textarea{flex:1;resize:none;font-size:16px}
 nav.bottom a{font-size:11px}
+/* Gọi thoại */
+.call{position:fixed;inset:0;z-index:40;background:linear-gradient(160deg,#b71c1c,#ff7043 60%,#ffb74d);color:#fff;overflow:auto}
+.call-in{max-width:520px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 18px 30px;text-align:center}
+.panda{font-size:96px;line-height:1.1;margin:14px 0 6px;transition:transform .3s}
+.panda.talking{animation:bob .6s infinite alternate}.panda.listening{animation:pulse 1.2s infinite}.panda.thinking{opacity:.75}
+@keyframes bob{to{transform:translateY(-8px) scale(1.04)}}
+@keyframes pulse{50%{transform:scale(1.08)}}
+.cstat{font-weight:700;font-size:18px;min-height:28px}
+.cbox{background:rgba(255,255,255,.95);color:var(--ink);border-radius:18px;padding:12px;margin:12px 0;min-height:60px;text-align:left}
+.call .lang{border:1.5px solid rgba(255,255,255,.7);background:transparent;color:#fff;border-radius:999px;padding:8px 12px;font-size:14px}
+.call .lang.on{background:#fff;color:var(--brand);font-weight:700}
+.talk{width:88px;height:88px;border-radius:50%;border:0;background:#fff;color:var(--brand);font-size:40px;box-shadow:0 6px 20px rgba(0,0,0,.25);margin-top:6px}
+.talk.live{background:#ffebee;animation:pulse 1s infinite}
+@media (prefers-reduced-motion:reduce){.panda,.talk.live{animation:none!important}}

@@ -11,7 +11,7 @@
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pick = a => a[Math.random() * a.length | 0];
   const DAY = 864e5;
-  const APP_VERSION = "2026-12-03 (v5)";
+  const APP_VERSION = "2026-12-07 (v6)";
 
   /* ---------- Lưu trữ ---------- */
   const store = {
@@ -399,7 +399,7 @@
           ${m.r.tip ? `<div class="tipbox">💡 ${esc(m.r.tip)}</div>` : ""}</div></div>`;
     shell("Gia sư AI 熊猫老师", `
       <div class="card"><div class="row"><select id="lsel" style="flex:1">${LESSONS.map(x => `<option value="${x.id}" ${x.id === cur.id ? "selected" : ""}>Bài ${x.id}: ${x.title}</option>`).join("")}</select></div>
-        <div class="row" style="margin-top:8px"><button class="btn" id="role">🎭 Nhập vai</button><button class="btn alt" id="story">😂 Kể truyện vui</button><button class="btn ghost" id="clear">🧹 Xóa</button></div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="call">📞 Gọi thoại</button><button class="btn alt" id="role">🎭 Nhập vai</button><button class="btn alt" id="story">😂 Kể truyện vui</button><button class="btn ghost" id="clear">🧹 Xóa</button></div>
         <div class="small muted" style="margin-top:6px">Nhắn bằng chữ Hán, pinyin hay tiếng Việt đều được, hoặc bấm 🎤 để nói tiếng Trung. Gia sư sẽ sửa lỗi và trả lời bằng từ của bài bạn chọn.</div></div>
       <div id="log">${tutorLog.map(bubble).join("") || `<div class="center muted small" style="padding:20px">Bấm 🎭 Nhập vai để bắt đầu trò chuyện về bài “${esc(cur.title)}” 🐼</div>`}</div>
       <div class="composer"><textarea id="inp" rows="1" placeholder="Viết câu trả lời…"></textarea><button class="btn ghost" id="mic">🎤</button><button class="btn" id="send">➤</button></div>`, { back: "#/" });
@@ -420,17 +420,21 @@
       while (h.length && h[0].role !== "user") h.shift();
       return h;
     }
-    async function send(text, prompt) {
-      if (!text.trim()) return;
+    async function send(text, prompt, quiet) {
+      if (!text.trim()) return null;
       add({ who: "me", text, prompt });
       busy(true); log.insertAdjacentHTML("beforeend", `<div class="msg" id="typing"><div class="av">🐼</div><div class="bub muted">đang gõ…</div></div>`); scroll();
-      try { const r = await AI.chat(lesson(), knownWords(lesson().id), buildHistory()); $("#typing").remove(); add({ who: "ai", r }); say(r.zh); }
-      catch (e) { $("#typing").remove(); add({ who: "err", text: e.message }); }
+      let r = null;
+      try { r = await AI.chat(lesson(), knownWords(lesson().id), buildHistory()); $("#typing").remove(); add({ who: "ai", r }); if (!quiet) say(r.zh); }
+      catch (e) { $("#typing").remove(); add({ who: "err", text: e.message }); if (quiet) throw e; }
       busy(false);
+      return r;
     }
+    const startPrompt = () => [`🎭 Nhập vai bài ${lesson().id}: ${lesson().title}`, `Bắt đầu một cuộc nhập vai mới theo tình huống của Bài ${lesson().id} (${lesson().title}). Bạn đóng một vai phù hợp (đồng nghiệp, người bán hàng, bạn bè...), chào tôi và hỏi câu đầu tiên.`];
+    $("#call").onclick = () => voiceCall({ send, startPrompt, hasHistory: () => tutorLog.some(m => m.who === "ai"), lesson });
     $("#send").onclick = () => { const v = $("#inp").value; $("#inp").value = ""; send(v); };
     $("#inp").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#send").click(); } };
-    $("#role").onclick = () => send(`🎭 Nhập vai bài ${lesson().id}: ${lesson().title}`, `Bắt đầu một cuộc nhập vai mới theo tình huống của Bài ${lesson().id} (${lesson().title}). Bạn đóng một vai phù hợp (đồng nghiệp, người bán hàng, bạn bè...), chào tôi và hỏi câu đầu tiên.`);
+    $("#role").onclick = () => send(...startPrompt());
     $("#story").onclick = async () => {
       busy(true); log.insertAdjacentHTML("beforeend", `<div class="msg" id="typing"><div class="av">🐼</div><div class="bub muted">đang nghĩ truyện…</div></div>`); scroll();
       try { const r = await AI.story(lesson(), knownWords(lesson().id)); $("#typing").remove(); add({ who: "story", r }); }
@@ -446,6 +450,82 @@
     };
     sel.onchange = () => { location.hash = `#/gia-su/${sel.value}`; };
     if (mode === "truyen") { window.history.replaceState(null, "", `#/gia-su/${cur.id}`); $("#story").click(); }
+  }
+
+  /* ---------- Gọi thoại rảnh tay ---------- */
+  function speakAsync(text, lang, rate) {
+    return new Promise(res => {
+      if (!("speechSynthesis" in window) || !text) return res();
+      const u = new SpeechSynthesisUtterance(lang === "vi" ? text : speakText(text));
+      if (lang === "vi") { u.lang = "vi-VN"; const v = speechSynthesis.getVoices().find(x => /^vi/i.test(x.lang)); if (v) u.voice = v; u.rate = 1; }
+      else { u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = rate || 0.85; }
+      let done = false; const fin = () => { if (!done) { done = true; res(); } };
+      u.onend = fin; u.onerror = fin;
+      setTimeout(fin, 2500 + text.length * (lang === "vi" ? 90 : 350)); // phòng khi máy không báo “đọc xong”
+      speechSynthesis.speak(u);
+    });
+  }
+  function voiceCall({ send, startPrompt, hasHistory, lesson }) {
+    const vc = { on: true, lang: store.get("callLang", "zh-CN"), readVi: store.get("callVi", true), fails: 0 };
+    const ov = document.createElement("div"); ov.className = "call";
+    ov.innerHTML = `<div class="call-in">
+      <div class="small" style="opacity:.8">📞 Đang gọi với 熊猫老师 · Bài ${lesson().id}: ${esc(lesson().title)}</div>
+      <div class="panda" id="cpanda">🐼</div>
+      <div id="cstat" class="cstat">Đang kết nối…</div>
+      <div id="cbox" class="cbox"></div>
+      <div class="row" style="justify-content:center">
+        <button class="lang ${vc.lang === "zh-CN" ? "on" : ""}" data-l="zh-CN">🇨🇳 Tôi nói tiếng Trung</button>
+        <button class="lang ${vc.lang === "vi-VN" ? "on" : ""}" data-l="vi-VN">🇻🇳 Tôi hỏi tiếng Việt</button></div>
+      <label class="small" style="display:block;margin:8px 0"><input type="checkbox" id="cvi" ${vc.readVi ? "checked" : ""}> Đọc cả nghĩa tiếng Việt</label>
+      <button class="talk" id="ctalk">🎤</button>
+      <div class="small" style="opacity:.8;margin:6px 0 12px">Chạm 🎤 nếu micro không tự bật</div>
+      <div class="row" style="justify-content:center"><button class="btn ghost" id="crep">🔁 Nghe lại</button><button class="btn" id="cend" style="background:#e53935">📕 Kết thúc</button></div></div>`;
+    document.body.appendChild(ov);
+    const stat = (t, mood) => { $("#cstat").textContent = t; $("#cpanda").className = "panda " + (mood || ""); };
+    let last = null;
+    const show = r => { $("#cbox").innerHTML = `${r.correction ? `<div class="fix">✏️ ${esc(r.correction)}</div>` : ""}<div class="hz" style="font-size:26px">${esc(r.zh)}</div><div>${pinyinLine(r.pinyin)}</div><div class="small" style="opacity:.85">${esc(r.vi)}</div>${r.tip ? `<div class="tipbox">💡 ${esc(r.tip)}</div>` : ""}`; };
+    async function speakReply(r) {
+      stat("🐼 đang nói…", "talking");
+      if (r.correction) {
+        // đọc phần tiếng Việt của lời sửa (bỏ chữ Hán và pinyin trong ngoặc), rồi đọc mẫu câu đúng bằng giọng Trung
+        await speakAsync(r.correction.replace(/[（(][^)）]*[)）]/g, "").replace(/[\u4e00-\u9fff，。？！、]+/g, " … ").replace(/\s+/g, " "), "vi");
+        if (vc.on && r.fix_zh) await speakAsync(r.fix_zh, "zh", 0.75);
+      }
+      if (!vc.on) return;
+      await speakAsync(r.zh, "zh");
+      if (vc.on && vc.readVi && r.vi) await speakAsync(r.vi, "vi");
+    }
+    async function turn(text, prompt) {
+      stat("🤔 đang nghĩ…", "thinking");
+      try { const r = await send(text, prompt, true); if (!vc.on) return; last = r; show(r); await speakReply(r); if (vc.on) setTimeout(hear, 350); }
+      catch (e) { stat("⚠️ " + e.message + " — chạm 🎤 để thử lại"); }
+    }
+    async function hear() {
+      if (!vc.on) return;
+      stat(vc.lang === "zh-CN" ? "🎤 Đang nghe bạn nói tiếng Trung…" : "🎤 Đang nghe bạn nói tiếng Việt…", "listening");
+      $("#ctalk").classList.add("live");
+      try {
+        const alts = await listen(vc.lang);
+        $("#ctalk").classList.remove("live");
+        if (!vc.on) return;
+        vc.fails = 0;
+        const said = alts[0] || "";
+        turn(said, vc.lang === "zh-CN" ? `(Tôi nói qua micro, máy nghe được: ${alts.slice(0, 3).join(" | ")}) ${said}` : `(Tôi hỏi bằng tiếng Việt qua micro) ${said}`);
+      } catch (e) {
+        $("#ctalk").classList.remove("live");
+        if (!vc.on) return;
+        if (e === "no-speech" && ++vc.fails < 2) return hear(); // im lặng thì nghe lại một lần
+        stat(e === "no-speech" ? "😴 Không nghe thấy gì. Chạm 🎤 khi bạn sẵn sàng nói." : srErr(e));
+      }
+    }
+    ov.querySelectorAll(".lang").forEach(b => b.onclick = () => { vc.lang = b.dataset.l; store.set("callLang", vc.lang); ov.querySelectorAll(".lang").forEach(x => x.classList.toggle("on", x === b)); });
+    $("#cvi").onchange = e => { vc.readVi = e.target.checked; store.set("callVi", vc.readVi); };
+    $("#ctalk").onclick = () => { if ("speechSynthesis" in window) speechSynthesis.cancel(); vc.fails = 0; if (recog) try { recog.abort(); } catch (e) {} setTimeout(hear, 150); };
+    $("#crep").onclick = () => { if (last) { speechSynthesis.cancel(); speakReply(last).then(() => vc.on && setTimeout(hear, 350)); } };
+    $("#cend").onclick = () => { vc.on = false; if ("speechSynthesis" in window) speechSynthesis.cancel(); if (recog) try { recog.abort(); } catch (e) {} ov.remove(); viewTutor(lesson().id); };
+    if (!SR) stat(SR_ERR.unsupported);
+    if (hasHistory()) { const prev = tutorLog.filter(m => m.who === "ai").pop(); last = prev.r; show(last); speakReply(last).then(() => vc.on && setTimeout(hear, 350)); }
+    else turn(...startPrompt());
   }
 
   const AI_HELP = {
